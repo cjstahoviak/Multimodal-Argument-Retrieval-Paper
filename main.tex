@@ -1,0 +1,258 @@
+\documentclass{article}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{amsmath}
+\usepackage[letterpaper,top=2cm,bottom=2cm,left=3cm,right=3cm,marginparwidth=1.75cm]{geometry}
+\usepackage{booktabs}  % For nicer horizontal lines
+\usepackage{caption}   % For customizing captions (optional)
+\usepackage{array}     % For more column options (optional)
+\usepackage{hyperref}
+\usepackage{csquotes}
+\usepackage{tabularx}
+\usepackage{booktabs}
+
+
+\usepackage{tikz}
+\usepackage{xcolor}
+\usetikzlibrary{arrows.meta, positioning, fit, backgrounds, calc, shapes.geometric, shapes.misc, arrows, decorations.pathreplacing, calligraphy}
+
+\usepackage{eso-pic}
+\AddToShipoutPictureFG{
+  \AtPageCenter{
+    \makebox(0,0)[c]{
+      \tikz[overlay]\node[opacity=0.25, rotate=45, scale=8, text=gray, align=center] {{DRAFT} \\ {DO NOT CITE}};
+    }
+  }
+}
+
+
+\title{Multimodal Argument Retrieval using FAISS, Graph Neural Networks, and Attention}
+\author{Calvin Stahoviak}
+\date{April 2025}
+
+\newcommand{\mysubreddit}{AITAH}
+
+\begin{document}
+
+\maketitle
+
+\noindent \textbf{University}: University of New Mexico\\
+\noindent \textbf{Course}: ST, Advanced Machine Learning\\
+\noindent \textbf{Instructor}: Professor Trilce Estrada\\
+\noindent \textbf{Student}: Calvin Stahoviak\\
+\noindent \textbf{Assignment}: Lab 2, GNN, Attention, and RAG\\ 
+
+\section{Introduction}
+Retrieval augmented generation (RAG) is a technique used to optimize or enhance the output of a large language model \cite{lewis2020rag}. In this technique, an LLM references supplemental documents outside of its training dataset to extend the capabilities of the LLM to specific domains or tasks without the need of retraining. RAG has been credited as a cost-effective method for improving the performance of natural language processioning (NLP) tasks. LLms classically suffer from hallucinating information, presenting false information, or bad references to the wrong knowledge in its responses. RAG is an innovative method for addressing these challenges. In this work RAG is implemented and discussed on a knowledge base.
+\par
+
+To analyze the quality of our RAG implementation, this report uses popular subreddits as a text corpus. The subreddit of choice for the analysis in this report is r/\mysubreddit, a community where users are encouraged to post stories or situations about themselves and ask others \enquote{am I the asshole?} for making said choice.  This subreddit is chosen because it comprises almost entirely of text submissions and comments which often involves users arguing or making a case for their opinions. This subreddit is an excellent environment to test RAGs ability to find relevant documents and use them in a rebuttal. In addition to r/\mysubreddit, this report briefly covers r/Silksong, a much smaller community banded around discussing the video game Silksong, which had been delayed for several years up until recently. r/Silksong is chosen because of the unique mannerisms, speech patterns, and inside-jokes that the community has built up over the years. This report seeks to discover if RAG can motivate an LLM to respond with more knowledge or mimic the communities speech patterns.
+\par
+
+\section{Data Pre-Processing}
+\label{sec:data_pre-processing}
+Comments and their associated metadata are scrapped from reddit using the \textit{PushShift.io API}. Subreddits range in size from several thousands to hundreds of millions of comments. To lower computational cost and for \textit{reasonable compute} given the available resources each dataset is truncated to $100,000$ comments. The metadata for each comment, including author, score, created, and link are all removed, leaving only the body attribute, which is the raw text of the comment.
+\par
+
+\section{Embedding Methods}
+\label{sec:embedding_methods}
+The raw text collected from these comments are embedded using several different methods, which are later compared against each other. In this section, sentence transformer, graph convolution network, concatenation, and self-attention based fusion methods are detailed.
+
+\subsection{Text Embedding}
+The body, or text, of these comments are used as input to a sentence transformer to create sentence embeddings. \textit{Sentence embeddings} are vectors that aim to capture the semantic meaning of a body of text. The sentence transformer of choice is \texttt{"all-MiniLM-L6-v2"}, a HuggingFace sentence embedding model which maps sentences and short paragraphs into 384-dimensional dense vector space. This model is the result of a rich history of research in model architecture, distillation and fine tuning strategies. The model \texttt{"all-MiniLM-L6-v2"} is built upon the \texttt{"MiniLM-L12-H384-uncased"} model, which is a 6-layer variant of MiniLM, a distilled model discussed in detail in the paper \textit{MiniLM: Deep Self-Attention Distillation for Task-Agnostic Compression of Pre-Trained Transformers}~\cite{wang2020minilm}. MiniLM presents and terms a process \textit{deep self-attention distillation}, which compresses larger pretrained models while preserving performance. MiniLM is able to maintain performance of up to $99\%$ accuracy using only $50\%$ of the large transformers parameters. This allows for faster inference, reduced computational cost, and downstream task-specific layers to be trained substantially faster. 
+\par
+
+The backbone of our model, the \texttt{MiniLM-L6-H384-uncased}, has 6 transformer layers. This distilled model is then fine-tuned on over 1 billion sentence pairs to create our sentence transformer model of choice, \texttt{"all-MiniLM-L6-v2"}. The fine-tuning is done using contrastive learning to pull semnatically similar embeddings close together and push unrelated embeddings apart.
+\par
+
+At inference time, a sentence goes through several stages of the model to arrive at an embedding. First, the input sentence is tokenized using the WordPiece tokenizer. WordPiece splits sentences into sub-word units called \textit{word pieces}. An input of proper format for the transformer model is then prepared. this input consists of token IDs, an attention mask to exclude padding if the input is less than $128$ tokens, or truncation if the input is greater than $128$ tokens. Next, the input is passed through $6$ layers of attention and feedforward networks resulting in a semantic embedding of $384$ dimensions for each token of the input. Lastly, mean pooling averages all valid token embeddings, arriving at a single embedding for the input sentence. This process is done for all of the comments scraped from the subreddit r/\mysubreddit resulting in a sentence embeddings dataset. This sentence embeddings dataset is then improved using the following methods: graph neural networks, node2vec, and multimodal self-attention based fusion.
+\par
+
+\subsection{GCN Node Embeddings}
+\label{sec:gcn_architectures}
+
+A graph representation, $G$, is made with the text embeddings using NetworkX and Facebook AI Similarity Search (FAISS) libraries. FAISS is responsible for quickly and efficiently computing similarity between all pairs in the embedding dataset. Similarity in this case is computed using the cosine similarity metric, defined below. 
+\begin{equation}
+\mathrm{sim}_{\cos}(\mathbf{u}, \mathbf{v})
+\;=\;
+\frac{\mathbf{u} \cdot \mathbf{v}}{\|\mathbf{u}\|\,\|\mathbf{v}\|}.
+\end{equation}
+Using this library, the $k=10$ most similar embeddings are found for each embedding and used to build a graph. Each text comment becomes a node in graph $G$ which is connected via edges to the $k$ most similar text embeddings. Edge weights represent the similarity score between nodes. This finishes our transformation of a text corpus into a structured graph where semantically related embeddings are connected or near to each other.
+\par
+
+A graph convolutional network (GCN) is used to refine our comment embeddings and make them \textit{graph-aware}. This means that the GCN learns to incorporate semantic information from the $k$ nearest comments and our new node embeddings capture discussion patterns and the contextual information of similar comments. The GCN architecture consists of a 384 dimension input layer, followed by a 128 dimension hidden layer, and finally an output layer that returns to a 384 dimension vector space. The training process is unsupervised, or \textit{self-supervised}, using the original embeddings as both the input and the target. The model seeks to reconstruct the input embeddings with incorporated information from neighboring nodes in the graph. It does this by employing a loss function that compares the GCN output embeddings with the original text embeddings. The end result of this model are enhanced embeddings that are made more aware of semantically similar comments.
+\par
+
+The limitation of this approach is that the immediate semantic context that any given node is able to realize is limited to its $k$ neighbors. There is no graph traversal mechanism in place to find longer chains of semantically connected nodes. Furthermore, since the GCN only has one hidden layer, that semantic information can at most propagate one node away. These limitations are mitigated by using node2vec.
+\par
+
+\subsection{Node2Vec Embeddings}
+\label{sec:node2vec}
+\textit{Node2Vec} is an algorithm that leverages random walks on a similarity graph to learn embeddings that capture both semantic meaning and structural relationships in the graph \cite{grover2016node2vec}. Nodes that co-occur on a random walk are have their embeddings pulled closer together. Representations are learned by optimization for the prediction of node neighborhoods, which are discovered through biased random walks. These random walks are done on the same graph representation $G$ used previously.
+\par
+
+\begin{table}[h!]
+\centering
+\begin{tabular}{ll}
+\hline
+\textbf{Parameter} & \textbf{Value} \\
+\hline
+Embedding dimension        & 384 \\
+Walk length                & 10 \\
+Context window size        & 5 \\
+Walks per node             & 10 \\
+Negative samples per positive & 1 \\
+Return parameter ($p$)     & 1.0 \\
+In-out parameter ($q$)     & 1.0 \\
+Batch size                 & 128 \\
+\hline
+\end{tabular}
+\caption{The node2vec model hyperparameters used in this work.}
+\label{tab:node2vec_params}
+\end{table}
+
+Node2vec is implemented using the parameters listed in \autoref{tab:node2vec_params}. Node2vec already exhibits a dramatically longer training time than all other embedding methods, so parameters such as walk length, and walks per node have purposely been chosen to be small but also effective. Some parameters do not have trivial meanings -- the context window size means that nodes up to five hops away from the target node are considered related to each other. The return parameter is the likelihood of returning to the previously visited node, and the in-out parameter is the likelihood of BFS vs. DFS search. During the training process, the model performs random walks to generate positive samples. Negative samples are then automatically generated, and loss is calculated based on how well the current embeddings predict which nodes appear together on walks.
+\par
+
+Although a stronger model than GCNs at identifying local structures and capturing long-range dependencies, node2vec has its own brand of limitations. Node2vec is a highly flexible model and also extremely sensitive to its hyperparameters. For large graphs, node2vec is also significantly more expensive, which is seen in \autoref{fig:aitah_embedding-training-time}. 
+\par
+
+\subsection{Multimodal Embeddings}
+\label{sec:multimodal}
+
+This report presents two methods for using our text and graph embeddings to create a multimodal embedding. The first method is a simple concatenation. Using both the sentence transformer embeddings and Node2vec embeddings with graph-awareness, concatenate them into a new set of embeddings that has 768 dimensions.
+\par
+
+The second, more involved method, fuses together sentence transformer embeddings and graph embeddings using self-attention to create a new set of 384 dimension multimodal embeddings that leverage the semantic knowledge of both sets. Two versions of this model are created, a simple model with only a linear and a graph attention network (GAT) layer, and an enhanced model which is described next. The enhanced model begins by separately processing both embeddings through a linear and ReLu layer. Then these embeddings are concatenated and moved through a linear, Relu, linear and softmax layer. The output here is the connected with the original embeddings to create a cross-modal fusion. This is passed into a GAT layer where the model peforms attention and selects the most relevant nodes in our graph. The full architecture is visualized in \autoref{fig:model}.
+\par
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{images/enhanced_attention_model.drawio.png}
+    \caption{Architecture of the enhanced multimodal self-attention based fusion model.}
+    \label{fig:model}
+\end{figure}
+
+There were several reasons to implement this added complexity. Residual connections preserve the semantic information from the original text embeddings, which is the backbone of this entire operation. Transformer-like attention layers that fuse our embeddings selectively identify the most relevant features of both. Multiple layers of multi-headed GAT layers seek to enable the model to find more complex structural information from our graphs. 
+\par
+
+\subsection{Retreival Augmented Generation}
+The last step of this algorithm is to use our various embeddings to enhance the response of a large language model. The LLM of choice is \textit{GPT-4o}. This process begins by creating a FAISS index for each embedding set. Then a question answering (QA) chain is created using the FaISS index. A QA chain is responsible for the high-level question-answering process. It receives a user query, converts into the embedding space using the correct model, finds similar documents using a vector database, finds the matching raw text associated with these similar documents using a document store, passes both the question and the retrieved documents to the LLM, and queries a for a response. A QA chain is built for each embedding set.
+\par
+
+\section{Results \& Discussion}
+\label{sec:Results}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{images/silksong/embedding_models_loss_comparison_log.png}
+    \caption{Comparison of loss curves for different embedding models on a logarithmic scale for the r/AITAH text corpus.}
+    \label{fig:aitah_embedding-loss-comparison}
+\end{figure}
+
+All four models are trained for $30$ epochs and reach a near equilibrium state as seen in \autoref{fig:aitah_embedding-loss-comparison}. Almost all models reach a very similar loss as well, except for node2vec, which is more than two factors larger. This is because node2vec is utilizing an entirely different loss function. Node2vec uses negative sampling loss based on the skip-gram model from word2vec, while the other models use mean squared error (MSE) loss. Although the value of the loss function for node2vec is much higher that does not necessarily mean it is performing worse than the other models.
+\par 
+
+Four different models are used to enhance the embeddings outputted by the sentence transformer. It's clear that Node2vec has a substantially longer training time than all other models as seen in \autoref{fig:aitah_embedding-training-time}. Notably that node2vec is about $140x$ slower than our simple multimodal attention model. This is because node2vec uses many trials of random walks to learn the structure of the graph, and for dense large graphs this process becomes computationally heavy. Even when choosing generously small walks for node2vec, there is a considerable difference in training time.
+\par
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{images/silksong/embedding_models_training_time_comparison.png}
+    \caption{Training time comparison across embedding models the r/AITAH text corpus.}
+    \label{fig:aitah_embedding-training-time}
+\end{figure}
+
+Embeddings and text-to-text responses can be difficult to find appropriate metrics for since the quality of the output is often subjective. A standard way to visualize an embedding space is through a technique called \textit{t-Distributed Stochastic Neighbor Embedding} (t-SNE) \cite{vanDerMaaten2008tsne}. This is a non-linear dimensionality reduction technique, commonly used to reduce high-dimensional data down to 2 or 3 dimensions for a more understandable visualization. This technique has the benefit preserving local structure but distorts global distances, making clusters of embeddings seem either closer or farther apart then they truly are. This method is known for being computationally expensive and has since been improved up with the Barnes-Hut t-SNE approximation method which is used in this report \cite{vanDerMaaten2013barneshutsne}.
+\par
+
+All of the t-SNE embeddings are visualized side by side in \autoref{fig:aitah_tsne_comparison}. This visualization plots each embedding in two dimensional space with some transparency, to identify which areas are more dense. The figure \autoref{fig:aitah_tsne_hexbin_comparison} plots the same two dimensional representation but using hex bins and a logarithmic color scale. A logarithmic visualization is chosen to allow lower density areas of the embedding space to be more prominent. Notice the subtle changes that make each model different. There are differences in the amount of clusters, their size, and their density. The GNN embedding is the most peculiar, with almost all of the embeddings forming a ring around a single super dense cluster. Also notice the enhanced attention model creating the only non-circular embeddings space, with you massive clusters on the top and bottom.
+\par
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{images/aitah/tsne_all_embeddings_comparison.png}
+    \caption{Comparison of t-SNE embeddings across all model variants the r/AITAH text corpus.}
+    \label{fig:aitah_tsne_comparison}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{images/aitah/tsne_all_embeddings_hexbin_comparison.png}
+    \caption{Hexbin visualization of t-SNE embeddings comparing density across all model variants the r/AITAH text corpus.}
+    \label{fig:aitah_tsne_hexbin_comparison}
+\end{figure}
+
+Looking now at the results for RAG in \autoref{tab:aitah_rag}, this report subjectively analyzes how well our documents are aiding the LLM in answering the query. Unfortunately, almost all of the documents for all the models are very specific to other posts and specific situations. Since most posts on this subreddit involve people telling stories about themselves, its hard to find comments that offer generalizable advice. Inserting specific information from relevant sources seems to hurt the output in this case. The LLM becomes confused about the similar sentiment but irrelevant details in the provided documents. Overall RAG may be a effective tool, but this domain seems to be the wrong application.
+\par
+
+Similar graphs and tables for the subreddit r/Silksong are show in \autoref{sec:supplement}. Notice a similar pattern between embeddings there as well. For r/Silksong, notice in \autoref{tab:silksong_rag} find that although RAG is able to assemble similar documents exhibiting the unique quips and catch-phrases common in the community, ultimately the LLM isn't able to respond in a user-like manner. A solution could be to prompt the LLM to respond in the same style and format as the documents presented in the QA chain.
+\par
+
+\section{Conclusion}
+In this project, RAG is used to generate responses from an LLM that are enhanced by relevant documents. To start this process comments are embedded from a popular subreddit using a sentence transformer and enhanced through several methods, including Node2Vec and multimodal attention-based fusion models. A query is similarly embedded, and used to find similar documents to enhance the output. This report finds that this method does inform the LLM of contextual information or patterns of speech in the subreddit's community, however, it does not always utilize this information to form a natural response to the query that is typical of the subreddit. For potential future work, it would beneficial to consider prompting the LLM to respond in the style or format of the relevant documents, while looking at a larger number of similar documents to mimic speech patterns.
+
+% CREATE BIBLIOGRAPHY
+\begin{thebibliography}{99}
+\bibitem{wang2020minilm}
+Wang, W., Wei, F., Dong, L., Bao, H., Yang, N., \& Zhou, M. (2020). MiniLM: Deep Self-Attention Distillation for Task-Agnostic Compression of Pre-Trained Transformers. \textit{arXiv preprint arXiv:2002.10957}. \url{https://doi.org/10.48550/arXiv.2002.10957}
+
+\bibitem{vanDerMaaten2013barneshutsne}
+van der Maaten, L. (2013). Barnes-Hut-SNE. \textit{arXiv preprint arXiv:1301.3342}. \url{https://doi.org/10.48550/arXiv.1301.3342}
+
+\bibitem{grover2016node2vec}
+Grover, A., \& Leskovec, J. (2016). node2vec: Scalable Feature Learning for Networks. \textit{arXiv preprint arXiv:1607.00653}. \url{https://doi.org/10.48550/arXiv.1607.00653}
+
+\bibitem{lewis2020rag}
+Lewis, P., Perez, E., Piktus, A., Petroni, F., Karpukhin, V., Goyal, N., Küttler, H., Lewis, M., Yih, W., Rocktäschel, T., Riedel, S., \& Kiela, D. (2020). 
+Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks. 
+\textit{arXiv preprint arXiv:2005.11401}. \url{https://doi.org/10.48550/arXiv.2005.11401}
+
+\bibitem{vanDerMaaten2008tsne}
+van der Maaten, L., \& Hinton, G. (2008). Visualizing data using t-SNE. \textit{Journal of Machine Learning Research}, 9, 2579--2605.
+\end{thebibliography}
+
+\clearpage
+\appendix
+\section{Supplementary Material}
+\label{sec:supplement}
+This section provides additional figures and tables for the subreddit r/Silksong, which was the second text corpus that was tested.
+
+\subsection{Additional Figures}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{images/silksong/embedding_models_loss_comparison_log.png}
+    \caption{Comparison of loss curves for different embedding models on a logarithmic scale for the r/Silksong text corpus.}
+    \label{fig:silksong_embedding-loss-comparison}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{images/silksong/embedding_models_training_time_comparison.png}
+    \caption{Training time comparison across embedding models the r/Silksong text corpus.}
+    \label{fig:silksong_embedding-training-time}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{images/silksong/tsne_all_embeddings_comparison.png}
+    \caption{Comparison of t-SNE embeddings across all model variants the r/Silksong text corpus.}
+    \label{fig:silksong_tsne_comparison}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{images/silksong/tsne_all_embeddings_hexbin_comparison.png}
+    \caption{Hexbin visualization of t-SNE embeddings comparing density across all model variants the r/Silksong text corpus.}
+    \label{fig:silksong_tsne_hexbin_comparison}
+\end{figure}
+
+
+\clearpage
+\subsection{Additional Tables}
+
+\input{figures/silksong_rag.tex}
+
+\input{figures/aitah_rag.tex}
+
+\end{document}

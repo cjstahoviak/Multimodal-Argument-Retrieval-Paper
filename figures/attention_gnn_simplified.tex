@@ -1,0 +1,48 @@
+% Compact Horizontal Attention-Based Fusion Model Architecture
+% For inclusion with \input{figures/attention_gnn_compact_horizontal}
+
+\begin{tikzpicture}[
+    % Node styles
+    input/.style={rectangle, draw, fill=blue!20, minimum width=2cm, minimum height=0.7cm, align=center, font=\footnotesize},
+    module/.style={rectangle, draw, fill=teal!20, rounded corners=5pt, minimum width=2cm, minimum height=1.2cm, align=center, font=\footnotesize},
+    residual/.style={rectangle, draw, dashed, fill=gray!10, minimum width=1.8cm, minimum height=0.5cm, align=center, font=\scriptsize},
+    output/.style={rectangle, draw, fill=red!20, minimum width=1.7cm, minimum height=0.7cm, align=center, font=\footnotesize},
+    arrow/.style={-{Stealth[length=1.5mm]}, thick},
+]
+
+% Centered Title
+\node[font=\small\bfseries] at (6.5,1.0) {Attention-Based Fusion Model};
+
+% Input and Encoder Row
+\node[input] (text_emb) at (0,0) {Text Embeddings};
+\node[module, right=0.4cm of text_emb] (text_encoder) {Text Encoder\\Module};
+
+\node[input] (graph_emb) at (0,-1.5) {Graph Embeddings};
+\node[module, right=0.4cm of graph_emb] (graph_encoder) {Graph Encoder\\Module};
+
+\node[input] (edge_index) at (0,-3) {Edge Index};
+
+% Main Processing Flow (more compact spacing)
+\node[module, right=1cm of text_encoder] (attention) {Cross-Modal\\Attention};
+\node[residual, right=1cm of attention] (residual1) {Residual + LayerNorm};
+\node[module, right=1cm of residual1] (gat) {Graph Attention\\Network};
+\node[output, right=1cm of gat] (output) {Output};
+\node[output, right=0.5cm of output] (final_out) {Final Embeddings};
+
+% Shorter Connections
+\draw[arrow] (text_emb) -- (text_encoder);
+\draw[arrow] (graph_emb) -- (graph_encoder);
+
+\draw[arrow] (text_encoder) -- (attention);
+\draw[arrow] (graph_encoder) -- ++(0.5,0) |- (attention);
+
+\draw[arrow] (attention) -- (residual1);
+\draw[arrow] (text_encoder) -- ++(0,0.6) -| ($(residual1.north) + (0,0.2)$);
+
+\draw[arrow] (residual1) -- (gat);
+\draw[arrow] (edge_index) -- ++(1,0) |- ($(gat.south) + (0,-0.2)$);
+
+\draw[arrow] (gat) -- (output);
+\draw[arrow] (output) -- (final_out);
+
+\end{tikzpicture}

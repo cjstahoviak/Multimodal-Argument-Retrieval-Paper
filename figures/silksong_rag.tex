@@ -1,0 +1,54 @@
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{0.83}
+\begin{tabularx}{\textwidth}{p{0.15\textwidth}p{0.85\textwidth}}
+\toprule
+\multicolumn{2}{l}{\textbf{SENTENCE EMBEDDINGS}} \\
+\cmidrule(lr){1-2}
+\textbf{Document 0} & When will Silksong not be released? \\
+\textbf{Document 1} & When will Silksong release? (i have lost almost all hope that it will release) \\
+\textbf{Document 2} & When will silksong release \\
+\textbf{Document 3} & When will silksong release \\
+\cmidrule(lr){1-2}
+\textbf{Answer} & I don't know when Silksong will be released. There hasn't been an official release date announced yet. \\
+\midrule
+\multicolumn{2}{l}{\textbf{GNN EMBEDDINGS}} \\
+\cmidrule(lr){1-2}
+\textbf{Document 0} & Formula for the flatness of a universe, Omega = actual mass density / critical mass density... \\
+\textbf{Document 1} & Magnetic field strength at distance = (permeability of free space * current)/(2pi * distance) \\
+\textbf{Document 2} & Placeholder \\
+\textbf{Document 3} & Day 21 of commenting... I had a dream last night that Silksong was out... \\
+\cmidrule(lr){1-2}
+\textbf{Answer} & I don't have information on the specific release date for Silksong. Development timelines can be unpredictable, but hopefully, the game will be worth the wait. Keep an eye on official announcements from Team Cherry. \\
+\midrule
+\multicolumn{2}{l}{\textbf{NODE2VEC EMBEDDINGS}} \\
+\cmidrule(lr){1-2}
+\textbf{Document 0} & Image link: preview.redd.it/z268g5y3ifub1.jpeg... \\
+\textbf{Document 1} & Image link: preview.redd.it/xdgxdhnsautb1.jpeg... \\
+\textbf{Document 2} & Fake news \\
+\textbf{Document 3} & Frustration at lack of news from Team Cherry while Mongoose Rodeo shares info consistently... \\
+\cmidrule(lr){1-2}
+\textbf{Answer} & I don't know the exact release date for Silksong as there hasn't been any official announcement from Team Cherry regarding it. \\
+\midrule
+\multicolumn{2}{l}{\textbf{SIMPLE\_ATTENTION EMBEDDINGS}} \\
+\cmidrule(lr){1-2}
+\textbf{Document 0} & It WILL come out 2024 or else I'm selling my appendix \\
+\textbf{Document 1} & I have no idea. \\
+\textbf{Document 2} & True, there is like a generation's time between each game \\
+\textbf{Document 3} & Ahh the ol' post history dig up... lay off the weed... helmet... \\
+\cmidrule(lr){1-2}
+\textbf{Answer} & I don't know the exact release date for Silksong. Some people speculate it might come out in 2024, but nothing official has been confirmed. \\
+\midrule
+\multicolumn{2}{l}{\textbf{ENHANCED\_ATTENTION EMBEDDINGS}} \\
+\cmidrule(lr){1-2}
+\textbf{Document 0} & Nice \\
+\textbf{Document 1} & They announced at that State of Play that 'Stray' would be free... Silksong could be next. \\
+\textbf{Document 2} & [clown emoji] \\
+\textbf{Document 3} & I feel like it's better if we just don't let people know about game shows... \\
+\cmidrule(lr){1-2}
+\textbf{Answer} & I don't have information on the exact release date for "Silksong." It's best to keep an eye on official announcements from the developers. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of model responses and source documents for the query, \enquote{when will silksong be released? I'm feeling hopeless about it...}, using the r/Silksong subreddit.}
+\label{tab:silksong_rag}
+\end{table}

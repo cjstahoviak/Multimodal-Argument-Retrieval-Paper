@@ -1,0 +1,121 @@
+% Balanced Attention Model Architecture
+% For inclusion with \input{figures/balanced_attention_model}
+
+\begin{tikzpicture}[
+    % Node styles
+    input/.style={rectangle, draw, fill=blue!20, minimum width=3cm, minimum height=0.8cm, align=center},
+    encoder/.style={rectangle, draw, fill=green!20, minimum width=2.8cm, minimum height=0.8cm, align=center},
+    attention/.style={rectangle, draw, fill=yellow!20, minimum width=2.8cm, minimum height=0.8cm, align=center},
+    gat/.style={rectangle, draw, fill=orange!20, minimum width=2.8cm, minimum height=0.8cm, align=center},
+    output/.style={rectangle, draw, fill=red!20, minimum width=3cm, minimum height=0.8cm, align=center},
+    operation/.style={rectangle, draw, fill=purple!10, minimum width=2.5cm, minimum height=0.6cm, align=center, font=\small},
+    residual/.style={rectangle, draw, dashed, fill=gray!10, minimum width=2.5cm, minimum height=0.6cm, align=center, font=\small},
+    module/.style={rectangle, draw, fill=gray!5, rounded corners, inner sep=0.4cm},
+    arrow/.style={-{Stealth[length=2mm]}, thick},
+    label/.style={font=\footnotesize}
+]
+
+% Centered Title
+\node[font=\Large\bfseries] at (7,-0.5) {Balanced Attention Model Architecture};
+
+% Inputs
+\node[input] (text_emb) at (0,0) {Text Embeddings};
+\node[input] (graph_emb) at (8,0) {Graph Embeddings};
+\node[input] (edge_index) at (14,0) {Edge Index};
+
+% Basic Encoding
+\node[below=1.5cm of text_emb, encoder] (text_enc) {Linear(text\_dim → hidden\_dim)};
+\node[below=0.3cm of text_enc, encoder] (text_relu) {ReLU};
+
+\node[below=1.5cm of graph_emb, encoder] (graph_enc) {Linear(graph\_dim → hidden\_dim)};
+\node[below=0.3cm of graph_enc, encoder] (graph_relu) {ReLU};
+
+% Concatenation - the actual flow in your code
+\node[below=1.2cm of text_relu, operation] (concat) {Concatenation [dim=1]};
+
+% Attention Sequential
+\node[below=0.8cm of concat, attention] (att_layer1) {Linear(hidden\_dim*2 → hidden\_dim)};
+\node[below=0.3cm of att_layer1, attention] (att_relu) {ReLU};
+\node[below=0.3cm of att_relu, attention] (att_layer2) {Linear(hidden\_dim → 2)};
+\node[below=0.3cm of att_layer2, attention] (softmax) {Softmax(dim=1)};
+
+% Apply Attention Weights
+\node[below=0.7cm of softmax, operation] (apply_attention) {Apply Attention Weights};
+
+% Dropout
+\node[below=0.7cm of apply_attention, operation] (dropout) {Dropout(p=0.1)};
+
+% GAT Layer (with built-in self-attention)
+\node[below=0.8cm of dropout, gat] (gat) {GATConv(hidden\_dim → hidden\_dim, heads=4)};
+\node[right=0.1cm of gat.east, label] {{\footnotesize Built-in self-attention}};
+
+% Residual Connection
+\node[below=0.8cm of gat, residual] (residual) {0.7 * gat\_out + 0.3 * attended\_features};
+
+% Output Module
+\node[below=0.8cm of residual, output] (out_linear1) {Linear(hidden\_dim → hidden\_dim)};
+\node[below=0.3cm of out_linear1, output] (layer_norm) {LayerNorm(hidden\_dim)};
+\node[below=0.3cm of layer_norm, output] (out_relu) {ReLU};
+\node[below=0.3cm of out_relu, output] (out_linear2) {Linear(hidden\_dim → output\_dim)};
+\node[below=0.5cm of out_linear2, output] (final_out) {Final Embeddings};
+
+% Module boxes - use fit with a good inner sep
+\begin{pgfonlayer}{background}
+    \node[module, fit={(text_enc) (text_relu)}, label={[anchor=north, yshift=0.2cm]north:Text Encoder}] (text_encoder_box) {};
+    \node[module, fit={(graph_enc) (graph_relu)}, label={[anchor=north, yshift=0.2cm]north:Graph Encoder}] (graph_encoder_box) {};
+    \node[module, fit={(concat) (att_layer1) (att_relu) (att_layer2) (softmax)}, label={[anchor=north, yshift=0.2cm]north:Attention Sequential}] (attention_box) {};
+    \node[module, fit={(apply_attention) (dropout) (gat)}, label={[anchor=north, yshift=0.2cm]north:Graph Processing}] (gat_box) {};
+    \node[module, fit={(out_linear1) (layer_norm) (out_relu) (out_linear2) (final_out)}, label={[anchor=north, yshift=0.2cm]north:Output Projection}] (output_box) {};
+\end{pgfonlayer}
+
+% Connections
+\draw[arrow] (text_emb) -- (text_enc);
+\draw[arrow] (text_enc) -- (text_relu);
+
+\draw[arrow] (graph_emb) -- (graph_enc);
+\draw[arrow] (graph_enc) -- (graph_relu);
+
+% Concatenation as per your code
+\draw[arrow] (text_relu) -- ++(0,-0.6) -| (concat);
+\draw[arrow] (graph_relu) -- ++(0,-0.6) -| (concat);
+
+% Attention flow
+\draw[arrow] (concat) -- (att_layer1);
+\draw[arrow] (att_layer1) -- (att_relu);
+\draw[arrow] (att_relu) -- (att_layer2);
+\draw[arrow] (att_layer2) -- (softmax);
+
+% Connect to apply attention 
+\draw[arrow] (softmax) -- (apply_attention);
+\draw[arrow] (text_relu.east) -- ++(5,0) |- (apply_attention.west);
+\draw[arrow] (graph_relu.west) -- ++(-5,0) |- (apply_attention.west);
+
+% Dropout to GAT
+\draw[arrow] (apply_attention) -- (dropout);
+\draw[arrow] (dropout) -- (gat);
+\draw[arrow] (edge_index) -- ++(0,-13) -| (gat.north east);
+
+% Residual connection
+\draw[arrow] (gat) -- (residual);
+\draw[arrow] (dropout.east) -- ++(3,0) |- (residual.east);
+
+% Output layers
+\draw[arrow] (residual) -- (out_linear1);
+\draw[arrow] (out_linear1) -- (layer_norm);
+\draw[arrow] (layer_norm) -- (out_relu);
+\draw[arrow] (out_relu) -- (out_linear2);
+\draw[arrow] (out_linear2) -- (final_out);
+
+% Add legend
+\node[align=left, anchor=north west, font=\small] at (0, -23) {
+  \textbf{Legend:}\\
+  \textcolor{blue!50}{\rule{0.5cm}{0.25cm}} Input/Output Data\\
+  \textcolor{green!50}{\rule{0.5cm}{0.25cm}} Encoder Layers\\
+  \textcolor{yellow!50}{\rule{0.5cm}{0.25cm}} Attention Mechanism\\
+  \textcolor{orange!50}{\rule{0.5cm}{0.25cm}} GAT Layer (with built-in self-attention)\\
+  \textcolor{red!50}{\rule{0.5cm}{0.25cm}} Output Projection\\
+  \textcolor{purple!25}{\rule{0.5cm}{0.25cm}} Other Operations\\
+  \textcolor{gray!50}{\rule{0.5cm}{0.25cm}} Residual Connection
+};
+
+\end{tikzpicture}
